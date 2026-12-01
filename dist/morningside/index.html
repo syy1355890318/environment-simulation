@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Morningside Robots</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">Morningside <span>Robots</span></div>
+    <nav id="tabs">
+      <button data-tab="simulate" class="on">Simulate</button>
+      <button data-tab="design">Design</button>
+      <button data-tab="evolve">Evolve</button>
+      <button data-tab="gallery">Gallery</button>
+    </nav>
+    <div class="when">
+      <input id="date" type="date" min="2018-01-01" max="2026-12-31" value="2026-06-21" aria-label="Date">
+      <input id="hour" type="range" min="5" max="22" step="0.5" value="14" aria-label="Hour">
+      <output id="hour-label">14:00</output>
+      <output id="sun-label" title="Sun elevation · active sheds"></output>
+    </div>
+  </header>
+
+  <main>
+    <section id="simulate" class="tab on">
+      <div class="stage">
+        <canvas id="map"></canvas>
+        <canvas id="scene" hidden></canvas>
+      </div>
+      <aside class="cards">
+        <div class="card" id="metrics"></div>
+        <div class="card" id="inspect" hidden></div>
+      </aside>
+      <div class="bar">
+        <button id="play" class="primary">Pause</button>
+        <div class="seg" id="speed"><button data-speed="4">4×</button><button data-speed="16" class="on">16×</button><button data-speed="60">60×</button></div>
+        <label class="field">Robots <input id="count" type="number" min="2" max="10" value="6"></label>
+        <div class="seg" id="view"><button data-view="2d" class="on">Plan</button><button data-view="3d">3D</button></div>
+        <div class="seg" id="layer"><button data-layer="" class="on">Live</button><button data-layer="paths">Paths</button><button data-layer="heat">Heat</button><button data-layer="shared">Shared</button></div>
+        <label class="check"><input id="landmarks" type="checkbox" checked> Landmarks</label>
+        <button id="measure">Measure</button>
+        <button id="reset">Reset</button>
+      </div>
+      <div class="legend">
+        <span><i class="k-courier"></i>Courier</span><span><i class="k-scout"></i>Scout</span>
+        <span><i class="k-depot"></i>Depot</span><span><i class="k-charger"></i>Charger</span><span><i class="k-check"></i>Checkpoint</span><span><i class="k-door"></i>Door</span>
+        <span><i class="k-shade"></i>Shade</span><span><i class="k-shed"></i>Shed</span><span><i class="k-lane"></i>Robot lane</span><span><i class="k-cross"></i>Crossing</span>
+      </div>
+    </section>
+
+    <section id="design" class="tab">
+      <div class="duel">
+        <figure data-side="a"><canvas></canvas><figcaption><b>A</b><span class="changes"></span><span class="score"></span><button class="choose primary">Choose A</button></figcaption></figure>
+        <figure data-side="b"><canvas></canvas><figcaption><b>B</b><span class="changes"></span><span class="score"></span><button class="choose primary">Choose B</button></figcaption></figure>
+      </div>
+      <div class="bar">
+        <span id="generation"></span>
+        <div class="seg" id="duel-speed"><button data-speed="16">16×</button><button data-speed="60" class="on">60×</button></div>
+        <button id="duel-restart">Rerun</button>
+        <button id="duel-use">Use chosen in Simulate</button>
+        <ol id="lineage"></ol>
+      </div>
+    </section>
+
+    <section id="evolve" class="tab">
+      <div class="evolve">
+        <div class="panel">
+          <canvas id="chart"></canvas>
+          <div class="bar">
+            <label class="field">Epochs <input id="epochs" type="number" min="1" max="100" value="12"></label>
+            <label class="field">Per epoch <input id="per-epoch" type="number" min="2" max="8" value="4"></label>
+            <button id="evolve-run" class="primary">Run</button>
+            <span id="evolve-status"></span>
+          </div>
+          <ol id="evolve-log"></ol>
+        </div>
+        <figure class="panel"><canvas id="best"></canvas><figcaption><b>Best</b><span id="best-score"></span><button id="best-use">Use in Simulate</button><button id="best-save">Save to Gallery</button></figcaption></figure>
+      </div>
+    </section>
+
+    <section id="gallery" class="tab"><div id="gallery-grid"></div></section>
+  </main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
