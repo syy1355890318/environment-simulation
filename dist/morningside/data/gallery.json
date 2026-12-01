@@ -48,7 +48,7 @@
    "surveysPerHour": 12.0,
    "mapped": 0.3
   },
-  "note": "The starting street: depot at Broadway and W 112th St, charger at the far corner of Amsterdam and W 110th. Every score is relative to this design at the same date and hour."
+  "note": "Starting street. Charger at the far corner."
  },
  {
   "name": "Summer afternoon",
@@ -115,7 +115,7 @@
    "surveysPerHour": 16.0,
    "mapped": 0.3
   },
-  "note": "Evolved in 10 epochs. The charger moves beside the depot, and two mid-block crossings cut the 270 m block at W 111th St. Parcels per robot-hour rise from 4.5 to 10.5."
+  "note": "Charger beside the depot; two crossings on W 111th."
  },
  {
   "name": "Winter morning",
@@ -184,7 +184,7 @@
    "surveysPerHour": 16.0,
    "mapped": 0.2
   },
-  "note": "The low December sun gives no shade bonus, and evolution moves the depot and charger to Amsterdam Avenue. This layout still scores 184 on a summer afternoon, but the summer layout drops to 135 here. Time changes which design is best."
+  "note": "No shade bonus. Depot and charger move to Amsterdam."
  },
  {
   "name": "Summer night",
@@ -259,7 +259,7 @@
    "surveysPerHour": 12.0,
    "mapped": 0.2
   },
-  "note": "After dark, robots see 6 m instead of 10, so finding the way costs more. Moving the charger one block from the depot took the score from 118 to 186; the three lanes added little."
+  "note": "6 m sight. Charger near the depot: 118 \u2192 186."
  },
  {
   "name": "Scaffold summer, 2022",
@@ -332,7 +332,7 @@
    "surveysPerHour": 16.0,
    "mapped": 0.3
   },
-  "note": "On 1 June 2022, 20 of the 96 buildings had a shed or scaffold permit, the most in the record. Two lanes and two mid-block crossings on W 111th St cut battery per parcel from 699 to 323."
+  "note": "20 sheds. Battery per parcel halves."
  },
  {
   "name": "Remote depot",
@@ -387,6 +387,6 @@
    }
   },
   "metrics": null,
-  "note": "The worst variation tried. With the depot at the W 114th St end, far from most doors, couriers spend their battery walking out and back, and parcels per hour collapse."
+  "note": "Depot at W 114th. Long trips, flat batteries."
  }
 ]

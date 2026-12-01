@@ -15,6 +15,7 @@ button:hover:not(:disabled) { border-color: #7a7d87; background: #25262e; }
 button.primary { background: var(--ink); color: #08090b; border-color: var(--ink); font-weight: 600; }
 button.primary:hover:not(:disabled) { background: #d4d7e0; }
 button:disabled { opacity: .4; cursor: default; }
+button.icon { min-width: 38px; font-family: var(--mono); }
 button:focus-visible, input:focus-visible { outline: 2px solid #91d5ff; outline-offset: 2px; }
 input[type=number], input[type=date] { background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; min-height: 32px; }
 input[type=number] { width: 58px; font-family: var(--mono); }
@@ -31,7 +32,7 @@ nav button { border: 1px solid transparent; background: transparent; min-height:
 nav button.on { background: #373942; border-color: #9296a4; color: #fff; }
 .when { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 #hour-label { font: 13px var(--mono); min-width: 44px; }
-#sun-label { font: 11px var(--mono); color: var(--muted); min-width: 130px; }
+#sun-label, #shed-label { font: 12px var(--mono); color: var(--muted); display: flex; align-items: center; gap: 6px; min-width: 44px; }
 
 main { position: fixed; inset: 56px 0 0 0; }
 .tab { display: none; position: absolute; inset: 0; }
@@ -42,12 +43,14 @@ main { position: fixed; inset: 56px 0 0 0; }
 .stage canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; image-rendering: pixelated; }
 .cards { position: absolute; top: 14px; right: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100% - 130px); overflow: auto; }
 .card { background: #111216f2; border: 1px solid #373943; border-radius: 8px; padding: 12px 14px; box-shadow: 0 12px 36px #0009; }
-.card h3 { margin: 0 0 8px; font: 600 14px var(--font); }
+.card h3 { margin: 0 0 8px; font: 600 14px var(--font); display: flex; align-items: center; gap: 8px; }
+.card h3.clock { font: 600 22px var(--mono); margin-bottom: 4px; }
 .card p { margin: 0 0 6px; color: #c8cad2; font-size: 13px; }
 .card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 12px; }
 .card dt { color: var(--muted); }
 .card dd { margin: 0; text-align: right; font-family: var(--mono); }
-.card .sub { color: var(--muted); font: 10px var(--mono); letter-spacing: .8px; text-transform: uppercase; margin: 10px 0 4px; }
+.card .sub { color: var(--muted); font: 10px var(--mono); letter-spacing: .8px; text-transform: uppercase; margin: 12px 0 4px; display: flex; align-items: center; gap: 6px; }
+.card dl + dl { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .bar { position: absolute; left: 0; right: 0; bottom: 36px; height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: #08090bf0; border-top: 1px solid var(--line); overflow-x: auto; }
 .seg { display: flex; }
 .seg button { border-radius: 0; }
@@ -60,19 +63,17 @@ main { position: fixed; inset: 56px 0 0 0; }
 .field, .check { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .legend { position: absolute; left: 0; right: 0; bottom: 0; height: 36px; display: flex; align-items: center; gap: 14px; padding: 0 16px; color: var(--muted); font: 11px var(--mono); background: #08090b; border-top: 1px solid var(--line); overflow: hidden; white-space: nowrap; }
 .legend span { display: flex; align-items: center; gap: 6px; }
-.legend .hint { margin-left: auto; color: #6a6e7a; }
-.legend i { display: inline-block; width: 11px; height: 11px; border: 1px solid #000; }
+[class^="k-"] { display: inline-block; width: 10px; height: 10px; border: 1px solid #000; flex-shrink: 0; }
 .k-courier { background: var(--courier); }
 .k-scout { background: var(--scout); border-radius: 50%; }
 .k-depot { background: var(--depot); }
 .k-charger { background: var(--charger); }
 .k-check { background: var(--checkpoint); }
 .k-door { background: var(--door); }
-.k-building { background: var(--building); }
-.k-shade { background: var(--shade); }
-.k-shed { background: repeating-linear-gradient(45deg, var(--shed) 0 2px, #9c3219 2px 3px); }
-.k-lane { background: var(--lane); }
-.k-cross { background: repeating-linear-gradient(45deg, var(--crossing) 0 2px, #30343a 2px 4px); }
+.k-shade { background: #262c45; }
+.k-shed { background: repeating-linear-gradient(45deg, #ff8a3d 0 3px, #d4521c 3px 6px); }
+.k-lane { background: #38d98a; }
+.k-cross { background: repeating-linear-gradient(0deg, #e4e4df 0 2px, #1f2228 2px 4px); }
 
 /* Design: two runs side by side */
 #design .bar { bottom: 0; }
@@ -82,7 +83,7 @@ main { position: fixed; inset: 56px 0 0 0; }
 figcaption { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--surface); border-top: 1px solid var(--line); min-height: 50px; }
 figcaption b { font: 700 16px var(--mono); }
 figcaption .changes { color: var(--muted); flex: 1; font-size: 12px; }
-figcaption .score { font: 600 14px var(--mono); color: var(--door); }
+figcaption .score { font: 600 16px var(--mono); color: var(--door); min-width: 36px; text-align: right; }
 #generation { font: 600 13px var(--mono); }
 #lineage, #evolve-log { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; overflow: auto; }
 #lineage li { border: 1px solid var(--line); border-radius: 4px; padding: 2px 7px; white-space: nowrap; color: var(--muted); font: 11px var(--mono); }
@@ -113,5 +114,6 @@ figcaption .score { font: 600 14px var(--mono); color: var(--door); }
   .when input[type=range] { width: 90px; }
   .duel, .evolve { grid-template-columns: 1fr; }
   .cards { width: 220px; }
-  .legend .hint { display: none; }
 }
+
+#design .bar #lineage { flex: 1; }
