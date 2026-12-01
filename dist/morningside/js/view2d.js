@@ -24,6 +24,13 @@ const mix = (a, b, t) => a.map((v, n) => Math.round(v + (b[n] - v) * t));
 const C = Object.fromEntries(Object.entries(PIXEL).filter(([, v]) => v.startsWith('#')).map(([k, v]) => [k, hex(v)]));
 const TOWER_RGB = TOWERS.map(([h, c]) => [h, hex(c)]);
 const WINDOW_RGB = ['#00e5ff', '#ff2bd6', '#ffe600'].map(hex);
+// Analysis layers use colors the street does not: a warm ramp for traffic, a green one for shared knowledge.
+const ramp = stops => t => {
+  const n = Math.min(stops.length - 2, Math.floor(t * (stops.length - 1))), f = t * (stops.length - 1) - n;
+  return stops[n].map((v, c) => Math.round(v + (stops[n + 1][c] - v) * f));
+};
+const HEAT = ramp([[120, 30, 0, 150], [255, 110, 0, 210], [255, 220, 0, 240], [255, 255, 235, 255]]);
+const SHARED = ramp([[10, 70, 30, 150], [40, 190, 80, 210], [150, 255, 120, 240], [235, 255, 220, 255]]);
 const blank = (W, H) => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), {width: W, height: H});
 
 // Which way each crossing's stripes run: across a street the bars run along it.
@@ -226,11 +233,32 @@ export function createView2D(canvas, options = {}) {
       }
     });
   }
-  function heat(values, max, rgb) {
+  // Traffic as a field: visits spread over a few meters, recomputed about three times a second.
+  let field = null;
+  function trafficField(sim) {
+    const now = performance.now();
+    if (field && field.sim === sim && (now - field.at < 300 || field.time === sim.time)) return field;
+    const {W, H} = world.grid, visits = sim.visits, across = new Float32Array(W * H), out = new Float32Array(W * H), R = 3;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      let sum = 0;
+      for (let d = -R; d <= R; d++) { const x = i + d; if (x >= 0 && x < W) sum += visits[j * W + x]; }
+      across[j * W + i] = sum;
+    }
+    let max = 0;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      let sum = 0;
+      for (let d = -R; d <= R; d++) { const z = j + d; if (z >= 0 && z < H) sum += across[z * W + i]; }
+      out[j * W + i] = sum;
+      if (sum > max) max = sum;
+    }
+    return field = {sim, time: sim.time, at: now, values: out, max};
+  }
+
+  // A per-cell layer whose color comes from a ramp over 0..1.
+  function heat(values, max, ramp) {
     overlay(data => {
       for (let index = 0; index < values.length; index++) {
-        if (!values[index]) continue;
-        data.set([...rgb, Math.round(60 + 180 * Math.min(1, Math.sqrt(values[index] / max)))], index * 4);
+        if (values[index]) data.set(ramp(Math.min(1, Math.sqrt(values[index] / max))), index * 4);
       }
     });
   }
@@ -340,8 +368,10 @@ export function createView2D(canvas, options = {}) {
     ctx.lineWidth = 1;
     ctx.strokeRect(Math.round(view.x) + .5, Math.round(view.y) + .5, Math.round(world.grid.W * view.scale), Math.round(world.grid.H * view.scale));
     const selected = sim && drawOptions.selected ? sim.agent(drawOptions.selected) : null;
-    if (sim && drawOptions.layer === 'heat') heat(sim.visits, 12, [255, 43, 214]);
-    if (sim && drawOptions.layer === 'shared') heat(sim.sharedKnowledge(), sim.agents.length, [0, 229, 255]);
+    // Any analysis layer dims the street so it stands out from the neon.
+    if (sim && drawOptions.layer) { ctx.fillStyle = 'rgba(5,3,13,0.68)'; ctx.fillRect(view.x, view.y, mapW, mapH); }
+    if (sim && drawOptions.layer === 'heat') { const f = trafficField(sim); heat(f.values, Math.max(1, f.max * 0.7), HEAT); }
+    if (sim && drawOptions.layer === 'shared') heat(sim.sharedKnowledge(), sim.agents.length, SHARED);
     if (selected) knowledge(selected);
     if (drawOptions.building >= 0) {
       ctx.beginPath();
@@ -354,7 +384,8 @@ export function createView2D(canvas, options = {}) {
     if (!sim) return;
     for (const agent of sim.agents) {
       const rgb = agent.type === 'courier' ? '0,229,255' : '255,43,214';
-      if (drawOptions.layer === 'paths' || agent === selected) line(agent.trail, `rgba(${rgb},${agent === selected ? 0.9 : 0.4})`, (agent === selected ? 1.8 : 1) * k);
+      if (agent === selected) line(agent.trail, `rgba(${rgb},0.9)`, 1.8 * k);
+      else if (drawOptions.layer === 'paths') glowing(`rgba(${rgb},0.9)`, 6 * k, () => line(agent.trail, `rgba(${rgb},0.75)`, 2 * k));
     }
     if (selected) {
       glowing(PIXEL.plan, 8 * k, () => line(selected.pathAhead(), PIXEL.plan, 2 * k, [5 * k, 4 * k]));
