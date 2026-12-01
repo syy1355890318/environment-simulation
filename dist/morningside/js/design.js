@@ -124,6 +124,18 @@ export function score(result, reference) {
   return 100 * (0.4 * ratio(result.parcelsPerHour, reference.parcelsPerHour) + 0.2 * efficiency + 0.4 * ratio(result.surveysPerHour, reference.surveysPerHour));
 }
 
+// One recorded run, for showing how agents behave in a design: where they went and how often.
+export function trace(base, design, when, {seconds = RUN.seconds, count = RUN.count, seed = 1} = {}) {
+  const sim = createSim(createWorld(base, design, when), {count, seed});
+  sim.run(seconds);
+  return {
+    time: sim.time,
+    visits: sim.visits,
+    agents: sim.agents.map(agent => ({id: agent.id, type: agent.type, trail: agent.trail.flatMap(p => [p.x, p.z])})),
+    metrics: sim.metrics()
+  };
+}
+
 // Short description of what a design changes from the baseline.
 export function summarize(design) {
   return {lanes: design.lanes.length, midblocks: design.midblocks.length};

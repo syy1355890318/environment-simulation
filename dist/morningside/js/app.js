@@ -302,15 +302,32 @@ function saveToGallery(entry) {
   try { localStorage.setItem(LOCAL, JSON.stringify([...saved(), entry])); } catch { /* storage unavailable */ }
   renderGallery();
 }
-let curated = [];
+let curated = [], galleryLayer = 'heat';
+// Each environment is run once (15 simulated minutes, seed 1) to show how the robots behave in it.
+const traces = new Map();
+function traceOf(entry) {
+  const key = JSON.stringify([entry.design, entry.when]);
+  if (!traces.has(key)) traces.set(key, pool.trace(entry.design, entry.when, {seed: 1}).then(result => ({
+    time: result.time, visits: result.visits, metrics: result.metrics,
+    agents: result.agents.map(agent => {
+      const trail = [];
+      for (let n = 0; n < agent.trail.length; n += 2) trail.push({x: agent.trail[n], z: agent.trail[n + 1]});
+      return {id: agent.id, type: agent.type, trail, position: trail.at(-1), heading: 0};
+    }),
+    agent: () => null
+  })));
+  return traces.get(key);
+}
+const views = [];
 async function renderGallery() {
   if (!curated.length) curated = await fetch(new URL('../data/gallery.json', import.meta.url)).then(r => r.ok ? r.json() : []).catch(() => []);
   const entries = [...curated, ...saved()], grid = $('#gallery-grid');
   grid.innerHTML = '';
+  views.length = 0;
   for (const entry of entries) {
     const tile = document.createElement('article');
     tile.className = 'tile';
-    tile.innerHTML = html`<canvas></canvas><div><h3><span>${entry.name}</span><span>${entry.score ? fmt(entry.score) : ''}</span></h3><p>${entry.when.date} · ${hourText(entry.when.hour)}</p><p>${entry.note || ''}</p></div>`;
+    tile.innerHTML = html`<canvas></canvas><div><h3><span>${entry.name}</span><span>${entry.score ? fmt(entry.score) : ''}</span></h3><p>${entry.when.date} · ${hourText(entry.when.hour)}</p><p>${entry.note || ''}</p><p class="stats"></p></div>`;
     const open = document.createElement('button');
     open.textContent = 'Open';
     open.addEventListener('click', () => {
@@ -322,11 +339,24 @@ async function renderGallery() {
     });
     tile.querySelector('div').append(open);
     grid.append(tile);
-    const view = createView2D(tile.querySelector('canvas'));
+    const view = createView2D(tile.querySelector('canvas')), item = {view, replay: null};
+    views.push(item);
     view.setWorld(createWorld(base, entry.design, entry.when));
     view.draw(null, {small: true});
+    traceOf(entry).then(replay => {
+      item.replay = replay;
+      view.draw(replay, {layer: galleryLayer, small: true});
+      const m = replay.metrics;
+      tile.querySelector('.stats').innerHTML = `<span title="Parcels per robot-hour">${swatch('courier')}${fmt(m.courier.perHour, 1)}/h</span>`
+        + `<span title="Battery per parcel">⚡${fmt(m.courier.energyPerParcel)}</span>`
+        + `<span title="Checkpoints per robot-hour">${swatch('scout')}${fmt(m.scout.perHour, 1)}/h</span>`;
+    }).catch(() => {});
   }
 }
+choose('#gallery-layer', 'layer', value => {
+  galleryLayer = value;
+  for (const {view, replay} of views) if (replay) view.draw(replay, {layer: galleryLayer, small: true});
+});
 
 // ---------- Tabs and the frame loop ----------
 function showTab(name) {
