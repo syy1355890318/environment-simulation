@@ -120,7 +120,7 @@ score = 100 × ( 0.4 × parcels/h ÷ baseline
 | Dimension | Data |
 |---|---|
 | x, z | NYC building footprints, planimetric sidewalks and roadbeds, 2015 street tree census, in UTM 18N meters rotated onto the Manhattan grid |
-| y | Recorded roof height of each building (`HEIGHT_ROOF`, ft × 0.3048) |
+| y | Recorded roof height of each building (`HEIGHT_ROOF`, ft × 0.3048). It casts the shade and sets each building's tone on the map: taller is lighter. Click a building to read its height. |
 | Time (date) | DOB NOW approved permits for sidewalk sheds, supported scaffolds and construction fences on these 96 buildings, 2018–2026. Each is active only between its issue and expiry dates. For example, 20 buildings had one on 1 June 2022, but only 10 on 1 June 2025. |
 | Time (hour) | Sun position for the date and hour; building shadows cast from the real heights give shade (an affordance), and night shortens sight |
 
