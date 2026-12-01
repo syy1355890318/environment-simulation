@@ -4,7 +4,7 @@ import {createWorld, baselineDesign, snap, passable} from './world.js';
 import {createSim} from './sim.js';
 import {AGENT} from './agent.js';
 import {vary, score, mulberry, RUN} from './design.js';
-import {createView2D, INK} from './view2d.js';
+import {createView2D, INK, PIXEL} from './view2d.js';
 import {createPool} from './pool.js';
 import {toLonLat, formatLonLat, streetAddress, relativeTo, euclidean, manhattan, walking} from './frames.js';
 
@@ -45,7 +45,7 @@ async function scoreOf(design, when = state.when) {
 }
 
 // ---------- Simulate ----------
-const map = createView2D($('#map'));
+const map = createView2D($('#map'), {interactive: true, onPick: pickOnMap});
 let view3d = null, world = null, sim = null;
 
 function reset() {
@@ -112,8 +112,8 @@ function renderInspect() {
   card.hidden = false;
 }
 
-$('#map').addEventListener('click', event => {
-  const p = map.pick(event.clientX, event.clientY);
+// A plain click on the map (not a drag): pick a robot, or a point to measure.
+function pickOnMap(p) {
   if (state.measuring) {
     const cell = snap(world.grid, world.cells, p, passable);
     const point = cell >= 0 ? world.grid.centerOf(cell) : p;
@@ -123,7 +123,10 @@ $('#map').addEventListener('click', event => {
     state.selected = map.nearestAgent(sim, p)?.id || null;
   }
   renderInspect();
-});
+}
+$('#fit').addEventListener('click', () => map.fit());
+$('#zoom-in').addEventListener('click', () => map.zoom(1.5));
+$('#zoom-out').addEventListener('click', () => map.zoom(1 / 1.5));
 
 function choose(group, attribute, handler) {
   for (const button of $$(`${group} button`)) button.addEventListener('click', () => {
@@ -225,14 +228,14 @@ function drawChart() {
   const pad = 44 * ratio, w = chart.width - 2 * pad, h = chart.height - 2 * pad, points = evolution.points;
   const scores = points.map(p => p.score).concat(100), lo = Math.floor(Math.min(...scores) / 10) * 10, hi = Math.ceil(Math.max(...scores, 110) / 10) * 10;
   const x = epoch => pad + (evolution.epochs > 0 ? epoch / evolution.epochs : 0) * w, y = value => pad + h - (value - lo) / (hi - lo) * h;
-  ctx.strokeStyle = INK.faint; ctx.fillStyle = INK.mid; ctx.lineWidth = ratio; ctx.font = `${11 * ratio}px Helvetica, Arial, sans-serif`;
+  ctx.strokeStyle = INK.faint; ctx.fillStyle = INK.mid; ctx.lineWidth = ratio; ctx.font = `${11 * ratio}px ui-monospace, Menlo, monospace`;
   for (let v = lo; v <= hi; v += 10) { ctx.beginPath(); ctx.moveTo(pad, y(v)); ctx.lineTo(pad + w, y(v)); ctx.stroke(); ctx.fillText(String(v), 8 * ratio, y(v) + 4 * ratio); }
   ctx.fillText('Epoch', pad + w - 30 * ratio, pad + h + 28 * ratio);
   ctx.fillText('Score', 8 * ratio, pad - 16 * ratio);
-  // Every environment evaluated as a gray dot; the best so far as a black line.
+  // Every environment evaluated as a small square; the best so far as a yellow line.
   ctx.fillStyle = INK.mid;
-  for (const p of points) { ctx.beginPath(); ctx.arc(x(p.epoch), y(p.score), 2.5 * ratio, 0, Math.PI * 2); ctx.fill(); }
-  ctx.strokeStyle = INK.line; ctx.lineWidth = 2 * ratio; ctx.beginPath();
+  for (const p of points) ctx.fillRect(x(p.epoch) - 3 * ratio, y(p.score) - 3 * ratio, 6 * ratio, 6 * ratio);
+  ctx.strokeStyle = PIXEL.door; ctx.lineWidth = 2 * ratio; ctx.beginPath();
   evolution.best.forEach((value, epoch) => epoch ? ctx.lineTo(x(epoch), y(value)) : ctx.moveTo(x(epoch), y(value)));
   ctx.stroke();
 }

@@ -1,8 +1,9 @@
 // The block in three dimensions: real footprints raised to their recorded roof heights, lit by the sun
-// for the chosen date and hour. White masses with black edges; agents in blue.
+// for the chosen date and hour. Blue blocks on a black board, the pixel map as the ground, and
+// glowing markers for places and robots.
 import * as THREE from '../vendor/three.module.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
-import {paintStatic, INK} from './view2d.js';
+import {paintStatic, PIXEL} from './view2d.js';
 import {sunDirection} from './sun.js';
 
 export function createView3D(canvas) {
@@ -11,13 +12,13 @@ export function createView3D(canvas) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(INK.paper);
+  scene.background = new THREE.Color('#05060a');
   const camera = new THREE.PerspectiveCamera(40, 1, 1, 3000);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI / 2.05;
 
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xbbbbbb, 1.1);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x223355, 0.9);
   const sunLight = new THREE.DirectionalLight(0xffffff, 2.2);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(4096, 4096);
@@ -27,19 +28,23 @@ export function createView3D(canvas) {
 
   let base = null, ground = null, buildings = null;
   const agentMeshes = new Map();
-  const agentGeometry = new THREE.CylinderGeometry(1.8, 1.8, 2.2, 20);
-  const courierMaterial = new THREE.MeshLambertMaterial({color: INK.blue});
-  const scoutMaterial = new THREE.MeshLambertMaterial({color: 0xffffff, emissive: INK.blue, emissiveIntensity: 0.25});
+  let places = null;
+  const glow = color => new THREE.MeshLambertMaterial({color, emissive: color, emissiveIntensity: 0.45});
+  const courierGeometry = new THREE.BoxGeometry(2.4, 2.4, 2.4), scoutGeometry = new THREE.SphereGeometry(1.4, 16, 12);
+  const courierMaterial = glow(PIXEL.courier), scoutMaterial = glow(PIXEL.scout);
+  const markerGeometry = new THREE.BoxGeometry(2.6, 5, 2.6);
+  const markerMaterials = Object.fromEntries(['depot', 'charger', 'checkpoint', 'door'].map(kind => [kind, glow(PIXEL[kind])]));
 
   function buildBuildings() {
-    const group = new THREE.Group(), white = new THREE.MeshLambertMaterial({color: 0xffffff, emissive: 0x6a6a6a}), edge = new THREE.LineBasicMaterial({color: INK.line});
+    const group = new THREE.Group(), blue = new THREE.MeshLambertMaterial({color: PIXEL.building, emissive: '#0b1d66', emissiveIntensity: 0.6});
+    const edge = new THREE.LineBasicMaterial({color: '#0a1446'});
     for (const building of base.buildings) {
       const [outer, ...holes] = building.outline;
       const shape = new THREE.Shape(outer.map(([x, z]) => new THREE.Vector2(x, -z)));
       for (const hole of holes) shape.holes.push(new THREE.Path(hole.map(([x, z]) => new THREE.Vector2(x, -z))));
       const geometry = new THREE.ExtrudeGeometry(shape, {depth: Math.max(3, building.height), bevelEnabled: false});
       geometry.rotateX(-Math.PI / 2);
-      const mesh = new THREE.Mesh(geometry, white);
+      const mesh = new THREE.Mesh(geometry, blue);
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh, new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), edge));
     }
@@ -58,14 +63,25 @@ export function createView3D(canvas) {
       controls.target.set(W / 2, 0, H / 2);
     }
     if (ground) { scene.remove(ground); ground.material.map.dispose(); ground.geometry.dispose(); }
-    const texture = new THREE.CanvasTexture(paintStatic(world, 4));
+    const texture = new THREE.CanvasTexture(paintStatic(world));
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
     ground = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({map: texture}));
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(W / 2, 0, H / 2);
     ground.receiveShadow = true;
     scene.add(ground);
+    if (places) scene.remove(places);
+    places = new THREE.Group();
+    for (const place of world.places) {
+      const marker = new THREE.Mesh(markerGeometry, markerMaterials[place.kind]);
+      marker.position.set(place.position.x, 2.5, place.position.z);
+      marker.castShadow = true;
+      places.add(marker);
+    }
+    scene.add(places);
     setSun(world.sun);
   }
 
@@ -75,9 +91,9 @@ export function createView3D(canvas) {
     sunLight.position.set(W / 2 + dir.x * flat * 600, up * 600, H / 2 + dir.z * flat * 600);
     sunLight.target.position.set(W / 2, 0, H / 2);
     const day = sun.elevation > 0;
-    sunLight.intensity = day ? 1.7 : 0;
-    hemi.intensity = day ? 1.0 : 0.45;
-    scene.background = new THREE.Color(day ? INK.paper : '#d9d9d9');
+    sunLight.intensity = day ? 2.0 : 0;
+    hemi.intensity = day ? 0.9 : 0.35;
+    scene.background = new THREE.Color(day ? '#05060a' : '#000000');
   }
 
   function resize() {
@@ -93,12 +109,13 @@ export function createView3D(canvas) {
     for (const agent of sim?.agents || []) {
       let mesh = agentMeshes.get(agent);
       if (!mesh) {
-        mesh = new THREE.Mesh(agentGeometry, agent.type === 'courier' ? courierMaterial : scoutMaterial);
+        mesh = agent.type === 'courier' ? new THREE.Mesh(courierGeometry, courierMaterial) : new THREE.Mesh(scoutGeometry, scoutMaterial);
         mesh.castShadow = true;
         agentMeshes.set(agent, mesh);
         scene.add(mesh);
       }
-      mesh.position.set(agent.position.x, 1.1, agent.position.z);
+      mesh.position.set(agent.position.x, 1.3, agent.position.z);
+      mesh.rotation.y = -agent.heading;
       mesh.scale.setScalar(options.selected === agent.id ? 1.6 : 1);
       seen.add(agent);
     }
