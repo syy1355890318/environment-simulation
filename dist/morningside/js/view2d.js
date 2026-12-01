@@ -1,27 +1,30 @@
-// Top-down drawing of the block as a pixel map, one pixel per meter: buildings shaded by their real
-// height, asphalt with center lines, zebra crossings, paved sidewalks, garden yards and tree crowns.
+// Top-down drawing of the block as a neon pixel map, one pixel per meter: dark violet streets, buildings
+// shaded by their real height with glowing cyan and magenta rims, magenta road lines, cyan crossings,
+// and a soft bloom over everything that shines.
 import {isCrossingCode, insideRings} from './data.js';
 import {UNKNOWN, OBSTACLE} from './world.js';
 
 // Map colors. Colors are presentation only; the rules live in world.js.
 export const PIXEL = {
-  void: '#07080b', asphalt: '#1f2228', junction: '#2b2f37', centerLine: '#a68a3d', zebra: '#e4e4df', midblock: '#f3df8f',
-  sidewalk: '#3a3f4a', seam: '#343843', curb: '#565c6a', grass: '#1d462f', speck: '#255a3b',
-  canopy: '#2f8a4f', canopyLight: '#4cb06b', canopyDark: '#215f38',
-  shed: '#ff8a3d', shedStripe: '#d4521c', lane: '#38d98a', laneStripe: '#1f9c5f', shadeTint: '#0a1230',
-  depot: '#fafaf7', charger: '#56efd0', checkpoint: '#c2a5ff', door: '#ffe655',
-  courier: '#effaff', scout: '#5ff2f6', trail: '#ffc478', plan: '#94ddff', frame: '#2a2c33', grid: 'rgba(255,255,255,0.05)'
+  void: '#05030d', asphalt: '#0d0b1a', junction: '#16122b', centerLine: '#ff2bd6', zebra: '#00e5ff', midblock: '#ffe600',
+  sidewalk: '#18132d', seam: '#1e1838', curb: '#4b36b8', grass: '#08201d', speck: '#0d3a31',
+  canopy: '#00a37a', canopyLight: '#3dffc2', canopyDark: '#00594a',
+  shed: '#ff3d6e', shedStripe: '#ff9e2c', lane: '#39ff14', laneStripe: '#1c9e0a', shadeTint: '#2a0a4a',
+  rimLight: '#00e5ff', rimDark: '#ff2bd6',
+  depot: '#ffffff', charger: '#c6ff00', checkpoint: '#b26bff', door: '#ffe600',
+  courier: '#00e5ff', scout: '#ff2bd6', plan: '#ffe600', frame: '#2a1f55', grid: 'rgba(0,229,255,0.06)'
 };
-// Taller buildings are lighter, so the plan still reads the third dimension.
-const TOWERS = [[12, '#2445b8'], [22, '#2c56e0'], [35, '#3d6aff'], [Infinity, '#5a85ff']];
+// Taller buildings are brighter, so the plan still reads the third dimension.
+const TOWERS = [[12, '#1a1240'], [22, '#22175a'], [35, '#2d1d78'], [Infinity, '#3c279c']];
 // Interface colors shared with the chart.
-export const INK = {paper: '#0b0c10', faint: '#26272e', mid: '#9296a4', line: '#f1f2f5', blue: '#3d6aff'};
+export const INK = {paper: '#07050f', faint: '#1c1636', mid: '#8b84b5', line: '#e9e6ff', blue: '#00e5ff', pink: '#ff2bd6'};
 
 const hex = color => [1, 3, 5].map(n => parseInt(color.slice(n, n + 2), 16));
 const mix = (a, b, t) => a.map((v, n) => Math.round(v + (b[n] - v) * t));
-const shift = (rgb, amount) => rgb.map(v => Math.max(0, Math.min(255, Math.round(amount > 0 ? v + (255 - v) * amount : v * (1 + amount)))));
 const C = Object.fromEntries(Object.entries(PIXEL).filter(([, v]) => v.startsWith('#')).map(([k, v]) => [k, hex(v)]));
 const TOWER_RGB = TOWERS.map(([h, c]) => [h, hex(c)]);
+const WINDOW_RGB = ['#00e5ff', '#ff2bd6', '#ffe600'].map(hex);
+const blank = (W, H) => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), {width: W, height: H});
 
 // Which way each crossing's stripes run: across a street the bars run along it.
 function crossingAxis(base) {
@@ -47,12 +50,14 @@ function crossingCover(base) {
   return base._crossingCover = cover;
 }
 
-// RGBA for every cell of one world.
+// RGBA for every cell of one world, and a second image holding only what glows.
 export function paintPixels(world) {
-  const {base, grid} = world, {W, H} = grid, codes = base.codes, data = new Uint8ClampedArray(W * H * 4);
+  const {base, grid} = world, {W, H} = grid, codes = base.codes;
+  const data = new Uint8ClampedArray(W * H * 4), glow = new Uint8ClampedArray(W * H * 4);
   const lanes = new Set(world.layers.lanes), works = new Set(world.layers.works), shade = new Set(world.layers.shade), midblock = new Set(world.layers.midblock);
   const axis = crossingAxis(base), cover = crossingCover(base), building = n => n >= 0 && n < codes.length && codes[n] === 'b';
   const lines = new Set([...base.streets.map(s => `z${Math.min(H - 1, Math.floor(s.z))}`), ...base.avenues.map(a => `x${Math.min(W - 1, Math.floor(a.x))}`)]);
+  const windowsLit = world.sun.elevation <= 0 ? 0.55 : 0.22;
   const crowns = new Map();
   for (const tree of base.trees) {
     const [x, z] = tree.position;
@@ -65,36 +70,55 @@ export function paintPixels(world) {
   }
   for (let index = 0; index < codes.length; index++) {
     const code = codes[index], i = index % W, j = (index - i) / W;
-    let rgb = C.void;
+    let rgb = C.void, shine = 0;
     if (code === 'b') {
       const h = base.heights[index], tone = TOWER_RGB.find(([limit]) => h < limit)[1];
-      // Light from the upper left: a bright rim on the top and left edges, a dark one opposite.
-      rgb = !building(index - W) || (i > 0 && !building(index - 1)) ? shift(tone, 0.28)
-        : !building(index + W) || (i < W - 1 && !building(index + 1)) ? shift(tone, -0.35) : tone;
+      // Neon rims: cyan on the top and left edges, magenta opposite; taller buildings shine brighter.
+      const lit = Math.min(1, 0.45 + h / 60);
+      if (!building(index - W) || (i > 0 && !building(index - 1))) { rgb = mix(tone, C.rimLight, 0.7 * lit); shine = 0.8 * lit; }
+      else if (!building(index + W) || (i < W - 1 && !building(index + 1))) { rgb = mix(tone, C.rimDark, 0.6 * lit); shine = 0.7 * lit; }
+      else if (h > 12 && i % 3 === 1 && j % 3 === 1 && ((i * 73 + j * 151) % 100) / 100 < windowsLit) {
+        // A lit window: cyan, magenta or yellow, more of them after dark.
+        rgb = mix(tone, WINDOW_RGB[(Math.floor(i / 3) * 7 + Math.floor(j / 3) * 5) % 3], 0.6);
+        shine = 0.3;
+      } else rgb = tone;
     } else if (code === 'y') rgb = (i * 7 + j * 13) % 11 === 0 ? C.speck : C.grass;
     else if (code === 'r') {
-      if (midblock.has(index)) rgb = j % 2 ? C.midblock : C.asphalt;
-      else rgb = (lines.has(`z${j}`) && i % 6 < 3) || (lines.has(`x${i}`) && j % 6 < 3) ? C.centerLine : C.asphalt;
-    } else if (isCrossingCode(code)) rgb = cover[index] > 1 ? C.junction : (axis[code] === 'z' ? j : i) % 2 ? C.zebra : C.asphalt;
-    else if (code === 's' || code === 't') {
+      if (midblock.has(index)) { rgb = j % 2 ? C.midblock : C.asphalt; shine = j % 2 ? 0.9 : 0; }
+      else if ((lines.has(`z${j}`) && i % 6 < 3) || (lines.has(`x${i}`) && j % 6 < 3)) { rgb = C.centerLine; shine = 0.9; }
+      else rgb = C.asphalt;
+    } else if (isCrossingCode(code)) {
+      if (cover[index] > 1) rgb = C.junction;
+      else if ((axis[code] === 'z' ? j : i) % 2) { rgb = mix(C.asphalt, C.zebra, 0.75); shine = 0.6; }
+      else rgb = C.asphalt;
+    } else if (code === 's' || code === 't') {
       const curb = [index - 1, index + 1, index - W, index + W].some(n => n >= 0 && n < codes.length && (codes[n] === 'r' || isCrossingCode(codes[n])));
       rgb = curb ? C.curb : i % 4 === 0 || j % 4 === 0 ? C.seam : C.sidewalk;
+      if (curb) shine = 0.25;
     }
-    if (crowns.has(index) && code !== 'b' && !works.has(index) && !lanes.has(index)) rgb = C[crowns.get(index)];
-    if (works.has(index)) rgb = (i + j) % 4 < 2 ? C.shed : C.shedStripe;
-    else if (lanes.has(index)) rgb = (i - j) % 6 === 0 ? C.laneStripe : C.lane;
-    if (shade.has(index)) rgb = mix(rgb, C.shadeTint, 0.5);
+    if (crowns.has(index) && code !== 'b' && !works.has(index) && !lanes.has(index)) { rgb = C[crowns.get(index)]; shine = crowns.get(index) === 'canopyLight' ? 0.5 : 0.15; }
+    if (works.has(index)) { rgb = (i + j) % 4 < 2 ? C.shed : C.shedStripe; shine = 0.8; }
+    else if (lanes.has(index)) { rgb = (i - j) % 6 === 0 ? C.laneStripe : C.lane; shine = 0.8; }
+    if (shade.has(index)) { rgb = mix(rgb, C.shadeTint, 0.55); shine *= 0.5; }
     data.set([...rgb, 255], index * 4);
+    if (shine) glow.set([...rgb, Math.round(255 * shine)], index * 4);
   }
-  return data;
+  return {data, glow};
 }
 
-// The unchanging picture of one world, one pixel per meter.
+// The unchanging picture of one world, one pixel per meter, with a blurred copy of what glows.
 export function paintStatic(world) {
-  const {W, H} = world.grid;
-  const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), {width: W, height: H});
-  canvas.getContext('2d').putImageData(new ImageData(paintPixels(world), W, H), 0, 0);
-  return canvas;
+  const {W, H} = world.grid, {data, glow} = paintPixels(world);
+  const canvas = blank(W, H), shine = blank(W, H);
+  canvas.getContext('2d').putImageData(new ImageData(data, W, H), 0, 0);
+  shine.getContext('2d').putImageData(new ImageData(glow, W, H), 0, 0);
+  // Two halvings with smoothing spread each glowing pixel into a soft halo, in every browser.
+  const half = blank(Math.ceil(W / 2), Math.ceil(H / 2)), quarter = blank(Math.ceil(W / 4), Math.ceil(H / 4));
+  const hc = half.getContext('2d'), qc = quarter.getContext('2d');
+  hc.imageSmoothingEnabled = qc.imageSmoothingEnabled = true;
+  hc.drawImage(shine, 0, 0, half.width, half.height);
+  qc.drawImage(half, 0, 0, quarter.width, quarter.height);
+  return {canvas, bloom: quarter, near: half};
 }
 
 // The building under a point, or -1.
@@ -197,8 +221,8 @@ export function createView2D(canvas, options = {}) {
     const memory = agent.memory.cells, visible = new Set(agent.visible);
     overlay(data => {
       for (let index = 0; index < memory.length; index++) {
-        if (memory[index] === UNKNOWN) data.set([0, 0, 0, 165], index * 4);
-        else if (visible.has(index)) data.set([165, 221, 255, 40], index * 4);
+        if (memory[index] === UNKNOWN) data.set([3, 2, 10, 185], index * 4);
+        else if (visible.has(index)) data.set([0, 229, 255, 34], index * 4);
       }
     });
   }
@@ -224,13 +248,18 @@ export function createView2D(canvas, options = {}) {
   }
 
   const SYMBOL = {depot: 'D', charger: '+', checkpoint: '◆', door: '◇'};
+  // Neon: what is drawn inside `paint` gets a soft halo of `color`.
+  function glowing(color, blur, paint) {
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur;
+    paint();
+    ctx.restore();
+  }
   function placeMark(place, small) {
     const q = toScreen(place.position), size = Math.round(Math.max((small ? 5 : 8) * ratio(), view.scale * (place.kind === 'door' ? 2.2 : 3.2)));
-    const x = Math.round(q.x - size / 2), y = Math.round(q.y - size / 2), drop = Math.max(1, Math.round(size * 0.18));
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(x + drop, y + drop, size, size);
-    ctx.fillStyle = PIXEL[place.kind];
-    ctx.fillRect(x, y, size, size);
+    const x = Math.round(q.x - size / 2), y = Math.round(q.y - size / 2);
+    glowing(PIXEL[place.kind], size * 1.4, () => { ctx.fillStyle = PIXEL[place.kind]; ctx.fillRect(x, y, size, size); });
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = Math.max(1, size * 0.12);
     ctx.strokeRect(x, y, size, size);
@@ -246,29 +275,27 @@ export function createView2D(canvas, options = {}) {
       ctx.font = `${11 * ratio()}px ui-monospace, Menlo, monospace`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#000000cc';
+      ctx.fillStyle = 'rgba(5,3,13,0.85)';
       const text = place.name, w = ctx.measureText(text).width + 8 * ratio();
       ctx.fillRect(x + size + 4 * ratio(), q.y - 8 * ratio(), w, 16 * ratio());
-      ctx.fillStyle = PIXEL.checkpoint;
-      ctx.fillText(text, x + size + 8 * ratio(), q.y);
+      ctx.strokeStyle = 'rgba(178,107,255,0.6)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + size + 4 * ratio() + .5, q.y - 8 * ratio() + .5, w, 16 * ratio());
+      glowing(PIXEL.checkpoint, 6 * ratio(), () => { ctx.fillStyle = PIXEL.checkpoint; ctx.fillText(text, x + size + 8 * ratio(), q.y); });
     }
   }
   function robot(agent, size, selected) {
     const q = toScreen(agent.position), r = size / 2;
     ctx.lineWidth = Math.max(1, size * 0.14);
     ctx.strokeStyle = '#000000';
-    const drop = Math.max(1, Math.round(size * 0.2));
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    if (agent.type === 'courier') ctx.fillRect(Math.round(q.x - r) + drop, Math.round(q.y - r) + drop, size, size);
-    else { ctx.beginPath(); ctx.arc(q.x + drop, q.y + drop, r, 0, Math.PI * 2); ctx.fill(); }
+    const color = agent.type === 'courier' ? PIXEL.courier : PIXEL.scout;
     if (agent.type === 'courier') {
-      // A white square robot with two eyes.
+      // A cyan square robot with two eyes.
       const x = Math.round(q.x - r), y = Math.round(q.y - r);
-      ctx.fillStyle = PIXEL.courier;
-      ctx.fillRect(x, y, size, size);
+      glowing(color, size * 1.6, () => { ctx.fillStyle = color; ctx.fillRect(x, y, size, size); });
       ctx.strokeRect(x, y, size, size);
       if (size >= 9 * ratio()) {
-        ctx.fillStyle = '#111111';
+        ctx.fillStyle = '#05030d';
         const eye = Math.max(1, Math.round(size * 0.16));
         ctx.fillRect(x + Math.round(size * 0.24), y + Math.round(size * 0.3), eye, eye);
         ctx.fillRect(x + Math.round(size * 0.6), y + Math.round(size * 0.3), eye, eye);
@@ -276,15 +303,14 @@ export function createView2D(canvas, options = {}) {
     } else {
       ctx.beginPath();
       ctx.arc(q.x, q.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = PIXEL.scout;
-      ctx.fill();
+      glowing(color, size * 1.6, () => { ctx.fillStyle = color; ctx.fill(); });
       ctx.stroke();
     }
-    if (selected) {
+    if (selected) glowing('#ffffff', 10 * ratio(), () => {
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2 * ratio();
       ctx.strokeRect(Math.round(q.x - r) - 3 * ratio(), Math.round(q.y - r) - 3 * ratio(), size + 6 * ratio(), size + 6 * ratio());
-    }
+    });
   }
 
   // options: selected agent id, layer ('paths' | 'heat' | 'shared'), measure {points, route}, small (thumbnail marks).
@@ -295,34 +321,43 @@ export function createView2D(canvas, options = {}) {
     ctx.fillStyle = PIXEL.void;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(layer, view.x, view.y, world.grid.W * view.scale, world.grid.H * view.scale);
+    const mapW = world.grid.W * view.scale, mapH = world.grid.H * view.scale;
+    ctx.drawImage(layer.canvas, view.x, view.y, mapW, mapH);
     gridLines();
-    // Dusk and night darken the street; robots and places stay lit.
-    const dark = world.sun.elevation <= -6 ? 0.5 : world.sun.elevation <= 0 ? 0.35 : world.sun.elevation < 6 ? 0.18 : 0;
-    if (dark) { ctx.fillStyle = `rgba(3,6,24,${dark})`; ctx.fillRect(view.x, view.y, world.grid.W * view.scale, world.grid.H * view.scale); }
+    // Dusk and night darken the street; the neon keeps shining through.
+    const dark = world.sun.elevation <= -6 ? 0.5 : world.sun.elevation <= 0 ? 0.38 : world.sun.elevation < 6 ? 0.2 : 0;
+    if (dark) { ctx.fillStyle = `rgba(8,0,28,${dark})`; ctx.fillRect(view.x, view.y, mapW, mapH); }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.45 + dark;
+    ctx.drawImage(layer.near, view.x, view.y, mapW, mapH);
+    ctx.globalAlpha = 0.6 + dark;
+    ctx.drawImage(layer.bloom, view.x, view.y, mapW, mapH);
+    ctx.restore();
+    ctx.imageSmoothingEnabled = false;
     ctx.strokeStyle = PIXEL.frame;
     ctx.lineWidth = 1;
     ctx.strokeRect(Math.round(view.x) + .5, Math.round(view.y) + .5, Math.round(world.grid.W * view.scale), Math.round(world.grid.H * view.scale));
     const selected = sim && drawOptions.selected ? sim.agent(drawOptions.selected) : null;
-    if (sim && drawOptions.layer === 'heat') heat(sim.visits, 12, [61, 99, 210]);
-    if (sim && drawOptions.layer === 'shared') heat(sim.sharedKnowledge(), sim.agents.length, [34, 170, 170]);
+    if (sim && drawOptions.layer === 'heat') heat(sim.visits, 12, [255, 43, 214]);
+    if (sim && drawOptions.layer === 'shared') heat(sim.sharedKnowledge(), sim.agents.length, [0, 229, 255]);
     if (selected) knowledge(selected);
     if (drawOptions.building >= 0) {
       ctx.beginPath();
       for (const ring of world.base.buildings[drawOptions.building].outline) ring.forEach(([x, z], n) => { const q = toScreen({x, z}); n ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); });
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillStyle = 'rgba(0,229,255,0.16)';
       ctx.fill('evenodd');
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2 * k;
-      ctx.stroke();
+      glowing(PIXEL.courier, 12 * k, () => { ctx.strokeStyle = PIXEL.courier; ctx.lineWidth = 2 * k; ctx.stroke(); });
     }
     for (const place of world.places) placeMark(place, drawOptions.small);
     if (!sim) return;
     for (const agent of sim.agents) {
-      if (drawOptions.layer === 'paths' || agent === selected) line(agent.trail, agent === selected ? PIXEL.trail : 'rgba(255,196,120,0.4)', (agent === selected ? 1.6 : 1) * k);
+      const rgb = agent.type === 'courier' ? '0,229,255' : '255,43,214';
+      if (drawOptions.layer === 'paths' || agent === selected) line(agent.trail, `rgba(${rgb},${agent === selected ? 0.9 : 0.4})`, (agent === selected ? 1.8 : 1) * k);
     }
     if (selected) {
-      line(selected.pathAhead(), PIXEL.plan, 2 * k, [5 * k, 4 * k]);
+      glowing(PIXEL.plan, 8 * k, () => line(selected.pathAhead(), PIXEL.plan, 2 * k, [5 * k, 4 * k]));
       for (const landmark of selected.memory.landmarks) dot(landmark.position, Math.max(5 * k, view.scale * 2.4), null, PIXEL.checkpoint, 1.5 * k);
     }
     const size = Math.round(Math.max((drawOptions.small ? 4 : 7) * k, view.scale * 1.6));
@@ -333,7 +368,7 @@ export function createView2D(canvas, options = {}) {
     }
     if (drawOptions.measure) {
       const {points, route} = drawOptions.measure;
-      if (route) line(route, PIXEL.door, 2 * k);
+      if (route) glowing(PIXEL.door, 10 * k, () => line(route, PIXEL.door, 2 * k));
       if (points.length === 2) line(points, '#ffffff', 1.2 * k, [4 * k, 4 * k]);
       for (const p of points) dot(p, 5 * k, '#ffffff', '#000000', 2 * k);
     }

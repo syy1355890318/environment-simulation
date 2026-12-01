@@ -4,7 +4,7 @@ import {createWorld, baselineDesign, snap, passable, activeWorks} from './world.
 import {createSim} from './sim.js';
 import {AGENT} from './agent.js';
 import {vary, score, mulberry, RUN} from './design.js';
-import {createView2D, buildingAt, INK, PIXEL} from './view2d.js';
+import {createView2D, buildingAt, INK} from './view2d.js';
 import {createPool} from './pool.js';
 import {toLonLat, formatLonLat, streetAddress, relativeTo, euclidean, manhattan, walking} from './frames.js';
 
@@ -234,12 +234,15 @@ function drawChart() {
   for (let v = lo; v <= hi; v += 10) { ctx.beginPath(); ctx.moveTo(pad, y(v)); ctx.lineTo(pad + w, y(v)); ctx.stroke(); ctx.fillText(String(v), 8 * ratio, y(v) + 4 * ratio); }
   ctx.fillText('Epoch', pad + w - 30 * ratio, pad + h + 28 * ratio);
   ctx.fillText('Score', 8 * ratio, pad - 16 * ratio);
-  // Every environment evaluated as a small square; the best so far as a yellow line.
-  ctx.fillStyle = INK.mid;
+  // Every environment evaluated as a magenta square; the best so far as a glowing cyan line.
+  ctx.fillStyle = INK.pink;
   for (const p of points) ctx.fillRect(x(p.epoch) - 3 * ratio, y(p.score) - 3 * ratio, 6 * ratio, 6 * ratio);
-  ctx.strokeStyle = PIXEL.door; ctx.lineWidth = 2 * ratio; ctx.beginPath();
+  ctx.save();
+  ctx.shadowColor = INK.blue; ctx.shadowBlur = 12 * ratio;
+  ctx.strokeStyle = INK.blue; ctx.lineWidth = 2.5 * ratio; ctx.beginPath();
   evolution.best.forEach((value, epoch) => epoch ? ctx.lineTo(x(epoch), y(value)) : ctx.moveTo(x(epoch), y(value)));
   ctx.stroke();
+  ctx.restore();
 }
 
 async function runEvolution() {
