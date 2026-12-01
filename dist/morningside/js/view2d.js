@@ -121,8 +121,8 @@ export function createView2D(canvas) {
   function knowledge(agent) {
     const {W, H} = world.grid, mask = new ImageData(W, H), memory = agent.memory.cells;
     for (let index = 0; index < memory.length; index++) {
-      mask.data[index * 4 + 3] = memory[index] === UNKNOWN ? 150 : 0;
-      mask.data[index * 4] = mask.data[index * 4 + 1] = mask.data[index * 4 + 2] = 120;
+      mask.data[index * 4 + 3] = memory[index] === UNKNOWN ? 135 : 0;
+      mask.data[index * 4] = mask.data[index * 4 + 1] = mask.data[index * 4 + 2] = 205;
     }
     const temp = Object.assign(document.createElement('canvas'), {width: W, height: H});
     temp.getContext('2d').putImageData(mask, 0, 0);

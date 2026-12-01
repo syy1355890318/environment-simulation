@@ -5,7 +5,7 @@ const NOTES = {
   depot: 'Parcels are collected here.', charger: 'Recharges a battery.', checkpoint: 'A survey stop.',
   door: 'A customer\'s door.', slow: 'A shed or scaffold: slow going.', fast: 'A robot lane: quick going.'
 };
-const SPACING = 8;
+const SPACING = 16;
 
 export function createMemory(grid) {
   const size = grid.W * grid.H, cells = new Uint8Array(size), swept = new Uint8Array(size), landmarks = [];

@@ -355,3 +355,6 @@ function frame(now) {
 reset();
 renderMetrics();
 requestAnimationFrame(frame);
+
+// For scripted demos and screenshots.
+window.morningside = {state, get sim() { return sim; }, get world() { return world; }};
