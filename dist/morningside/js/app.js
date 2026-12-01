@@ -26,7 +26,12 @@ const hourText = hour => `${String(Math.floor(hour)).padStart(2, '0')}:${hour % 
 const html = (strings, ...values) => strings.reduce((out, s, n) => out + s + (n < values.length ? String(values[n]).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]) : ''), '');
 const rows = pairs => `<dl>${pairs.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const describeChanges = design => [design.lanes.length && plural(design.lanes.length, 'lane'), design.midblocks.length && plural(design.midblocks.length, 'crossing')].filter(Boolean).join(' · ') || 'Baseline';
+const moved = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) > 2;
+const describeChanges = design => {
+  const start = baselineDesign(base);
+  return [moved(design.depot, start.depot) && 'depot moved', moved(design.charger, start.charger) && 'charger moved',
+    design.lanes.length && plural(design.lanes.length, 'lane'), design.midblocks.length && plural(design.midblocks.length, 'crossing')].filter(Boolean).join(' · ') || 'Baseline';
+};
 const swatch = kind => `<i class="k-${kind}"></i>`;
 
 // Reference performance of the baseline design at the current date and hour; scores are relative to it.

@@ -114,6 +114,7 @@ score = 100 × ( 0.4 × parcels/h ÷ baseline
 |---|---|
 | **Manual** (Design tab) | Run A and B side by side → Choose A or Choose B → two new variations of the choice → repeat. The lineage keeps each generation's choice and score. |
 | **Automated** (Evolve tab) | Set the number of epochs and the variations per epoch. Each epoch scores that many variations of the best design so far and keeps any that does better. The chart plots every environment evaluated as a dot and the best so far as a line. |
+| **Gallery** | Notable environments, each run once (15 simulated minutes, six robots) and shown with the resulting agent behavior: traffic Heat or every robot's Paths, plus measured parcels per robot-hour, battery per parcel and checkpoints per robot-hour. |
 
 ## 6. Real-world data: 3D + time
 
