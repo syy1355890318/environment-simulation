@@ -1,3 +1,31 @@
+# Spatial AI — environment simulation
+
+This repository holds two apps, both published from `dist/` by GitHub Pages:
+
+| App | Address | What it is |
+|---|---|---|
+| **Morningside Robots** (final project) | https://syy1355890318.github.io/environment-simulation/morningside/ | Delivery robots on four real blocks of Morningside Heights; an environment designer with manual (side-by-side) and automated (epochs) modes; real 3D buildings, sun and sidewalk-shed permits by date and hour |
+| Parcel (position and movement assignment) | https://syy1355890318.github.io/environment-simulation/ | The harbor-town city with position, movement and explorer agents |
+
+## Morningside Robots
+
+- **Semantic model:** [docs/SEMANTIC_MODEL.md](docs/SEMANTIC_MODEL.md)
+- **Run locally:** `python3 -m http.server 4174 --directory dist`, then open http://localhost:4174/morningside/
+- **Tests:** `npm test` (includes `tests/morningside/`)
+- **Rebuild the data:** `node scripts/prepare-morningside.mjs` turns `data/morningside/geometry.json` (NYC footprints, sidewalks, roadbeds, trees) and `data/morningside/dob-permits.json` (DOB NOW permits) into `dist/morningside/data/morningside.json`.
+- **Regenerate gallery runs:** `node scripts/curate-gallery.mjs <date> <hour> <epochs> <seed>`
+
+Tabs:
+
+1. **Simulate**: run one design. Use Play/Pause and speed to control time, and Robots to set the count (2–10). Switch between Plan and 3D, and choose the layer (Live, Paths, Heat or Shared). Click a robot to see its status, knowledge and location in three frames. **Measure** shows two points in both location frames and the three distances between them.
+2. **Design**: two variations run side by side. Choose one, and two new variations of it replace them.
+3. **Evolve**: set the number of epochs and the variations per epoch, then run. Each epoch keeps any variation that scores better than the best so far.
+4. **Gallery**: notable environments with a note on why each is interesting. Open one to run it.
+
+The date and hour in the header change the real world. Sheds follow their permit dates, shade follows the sun, and sight shortens at night.
+
+---
+
 # Parcel
 
 A build-free single-page application written in vanilla JavaScript with a full-window Three.js city. The city is 96 × 72 m: eight streets and four alleys between blocks of buildings, a plaza, a park, five exhibits, two chargers, a depot, and three patches of roadworks. Agents explore it with limited sight, map it, and leave landmarks. People and cones can be placed on it, and their positions and movement are detected and shown.

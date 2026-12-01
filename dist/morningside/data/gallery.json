@@ -1,0 +1,392 @@
+[
+ {
+  "name": "Baseline",
+  "when": {
+   "date": "2026-06-21",
+   "hour": 14
+  },
+  "score": 100,
+  "design": {
+   "crossings": [
+    "X1",
+    "X2",
+    "X3",
+    "X4",
+    "X5",
+    "X6",
+    "X7",
+    "X8",
+    "X9",
+    "X10",
+    "X11",
+    "X12",
+    "X13",
+    "X14",
+    "X15",
+    "X16",
+    "X17",
+    "X18",
+    "X19",
+    "X20",
+    "X21",
+    "X22"
+   ],
+   "midblocks": [],
+   "lanes": [],
+   "depot": {
+    "x": 11,
+    "z": 170.5
+   },
+   "charger": {
+    "x": 234.72,
+    "z": 316
+   }
+  },
+  "metrics": {
+   "parcelsPerHour": 4.5,
+   "energyPerParcel": 908.6,
+   "surveysPerHour": 12.0,
+   "mapped": 0.3
+  },
+  "note": "The starting street: depot at Broadway and W 112th St, charger at the far corner of Amsterdam and W 110th. Every score is relative to this design at the same date and hour."
+ },
+ {
+  "name": "Summer afternoon",
+  "when": {
+   "date": "2026-06-21",
+   "hour": 14
+  },
+  "score": 190.4,
+  "design": {
+   "crossings": [
+    "X1",
+    "X2",
+    "X3",
+    "X4",
+    "X5",
+    "X6",
+    "X7",
+    "X8",
+    "X9",
+    "X10",
+    "X11",
+    "X12",
+    "X13",
+    "X14",
+    "X15",
+    "X16",
+    "X17",
+    "X18",
+    "X19",
+    "X20",
+    "X21",
+    "X22"
+   ],
+   "midblocks": [
+    {
+     "street": 1,
+     "x": 54
+    },
+    {
+     "street": 1,
+     "x": 127
+    }
+   ],
+   "lanes": [
+    {
+     "block": 0,
+     "side": "e",
+     "center": 266,
+     "length": 56
+    }
+   ],
+   "depot": {
+    "x": 11,
+    "z": 170.5
+   },
+   "charger": {
+    "x": 10,
+    "z": 97
+   }
+  },
+  "metrics": {
+   "parcelsPerHour": 10.5,
+   "energyPerParcel": 415.3,
+   "surveysPerHour": 16.0,
+   "mapped": 0.3
+  },
+  "note": "Evolved in 10 epochs. The charger moves beside the depot, and two mid-block crossings cut the 270 m block at W 111th St. Parcels per robot-hour rise from 4.5 to 10.5."
+ },
+ {
+  "name": "Winter morning",
+  "when": {
+   "date": "2026-12-01",
+   "hour": 9
+  },
+  "score": 206.3,
+  "design": {
+   "crossings": [
+    "X1",
+    "X2",
+    "X3",
+    "X4",
+    "X5",
+    "X6",
+    "X7",
+    "X8",
+    "X9",
+    "X10",
+    "X11",
+    "X12",
+    "X13",
+    "X14",
+    "X15",
+    "X16",
+    "X17",
+    "X18",
+    "X19",
+    "X20",
+    "X21",
+    "X22"
+   ],
+   "midblocks": [
+    {
+     "street": 2,
+     "x": 193
+    }
+   ],
+   "lanes": [
+    {
+     "block": 0,
+     "side": "s",
+     "center": 127,
+     "length": 34
+    },
+    {
+     "block": 0,
+     "side": "e",
+     "center": 268,
+     "length": 41
+    }
+   ],
+   "depot": {
+    "x": 266,
+    "z": 183
+   },
+   "charger": {
+    "x": 266,
+    "z": 121
+   }
+  },
+  "metrics": {
+   "parcelsPerHour": 12.5,
+   "energyPerParcel": 451.4,
+   "surveysPerHour": 16.0,
+   "mapped": 0.2
+  },
+  "note": "The low December sun gives no shade bonus, and evolution moves the depot and charger to Amsterdam Avenue. This layout still scores 184 on a summer afternoon, but the summer layout drops to 135 here. Time changes which design is best."
+ },
+ {
+  "name": "Summer night",
+  "when": {
+   "date": "2026-06-21",
+   "hour": 21.5
+  },
+  "score": 186.2,
+  "design": {
+   "crossings": [
+    "X1",
+    "X2",
+    "X3",
+    "X4",
+    "X5",
+    "X6",
+    "X7",
+    "X8",
+    "X9",
+    "X10",
+    "X11",
+    "X12",
+    "X13",
+    "X14",
+    "X15",
+    "X16",
+    "X17",
+    "X18",
+    "X19",
+    "X20",
+    "X21",
+    "X22"
+   ],
+   "midblocks": [
+    {
+     "street": 1,
+     "x": 144
+    }
+   ],
+   "lanes": [
+    {
+     "block": 0,
+     "side": "n",
+     "center": 30,
+     "length": 31
+    },
+    {
+     "block": 0,
+     "side": "s",
+     "center": 154,
+     "length": 45
+    },
+    {
+     "block": 2,
+     "side": "s",
+     "center": 48,
+     "length": 60
+    }
+   ],
+   "depot": {
+    "x": 10,
+    "z": 224
+   },
+   "charger": {
+    "x": 56,
+    "z": 170
+   }
+  },
+  "metrics": {
+   "parcelsPerHour": 9.0,
+   "energyPerParcel": 558.1,
+   "surveysPerHour": 12.0,
+   "mapped": 0.2
+  },
+  "note": "After dark, robots see 6 m instead of 10, so finding the way costs more. Moving the charger one block from the depot took the score from 118 to 186; the three lanes added little."
+ },
+ {
+  "name": "Scaffold summer, 2022",
+  "when": {
+   "date": "2022-06-01",
+   "hour": 14
+  },
+  "score": 177.9,
+  "design": {
+   "crossings": [
+    "X1",
+    "X2",
+    "X3",
+    "X4",
+    "X5",
+    "X6",
+    "X7",
+    "X8",
+    "X9",
+    "X10",
+    "X11",
+    "X12",
+    "X13",
+    "X14",
+    "X15",
+    "X16",
+    "X17",
+    "X18",
+    "X19",
+    "X20",
+    "X21",
+    "X22"
+   ],
+   "midblocks": [
+    {
+     "street": 1,
+     "x": 134
+    },
+    {
+     "street": 1,
+     "x": 116
+    }
+   ],
+   "lanes": [
+    {
+     "block": 3,
+     "side": "s",
+     "center": 111,
+     "length": 67
+    },
+    {
+     "block": 1,
+     "side": "s",
+     "center": 226,
+     "length": 30
+    }
+   ],
+   "depot": {
+    "x": 11,
+    "z": 170.5
+   },
+   "charger": {
+    "x": 10,
+    "z": 266
+   }
+  },
+  "metrics": {
+   "parcelsPerHour": 13.0,
+   "energyPerParcel": 322.8,
+   "surveysPerHour": 16.0,
+   "mapped": 0.3
+  },
+  "note": "On 1 June 2022, 20 of the 96 buildings had a shed or scaffold permit, the most in the record. Two lanes and two mid-block crossings on W 111th St cut battery per parcel from 699 to 323."
+ },
+ {
+  "name": "Remote depot",
+  "when": {
+   "date": "2026-06-21",
+   "hour": 14
+  },
+  "score": 39.3,
+  "design": {
+   "crossings": [
+    "X1",
+    "X2",
+    "X3",
+    "X4",
+    "X5",
+    "X6",
+    "X7",
+    "X8",
+    "X9",
+    "X10",
+    "X11",
+    "X12",
+    "X13",
+    "X14",
+    "X15",
+    "X16",
+    "X17",
+    "X18",
+    "X19",
+    "X20",
+    "X21",
+    "X22"
+   ],
+   "midblocks": [
+    {
+     "street": 1,
+     "x": 54
+    },
+    {
+     "street": 1,
+     "x": 127
+    }
+   ],
+   "lanes": [],
+   "depot": {
+    "x": 171,
+    "z": 9
+   },
+   "charger": {
+    "x": 10,
+    "z": 97
+   }
+  },
+  "metrics": null,
+  "note": "The worst variation tried. With the depot at the W 114th St end, far from most doors, couriers spend their battery walking out and back, and parcels per hour collapse."
+ }
+]

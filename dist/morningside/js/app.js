@@ -1,0 +1,357 @@
+// The page: simulate one design, compare two side by side, evolve designs automatically, keep a gallery.
+import {loadBase} from './data.js';
+import {createWorld, baselineDesign, snap, passable} from './world.js';
+import {createSim} from './sim.js';
+import {AGENT} from './agent.js';
+import {vary, score, mulberry, RUN} from './design.js';
+import {createView2D, INK} from './view2d.js';
+import {createPool} from './pool.js';
+import {toLonLat, formatLonLat, streetAddress, relativeTo, euclidean, manhattan, walking} from './frames.js';
+
+const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
+const base = await loadBase();
+const pool = createPool();
+
+const state = {
+  when: {date: $('#date').value, hour: Number($('#hour').value)},
+  design: baselineDesign(base),
+  tab: 'simulate', playing: true, speed: 16, view: '2d', layer: '', selected: null,
+  measuring: false, measure: {points: [], route: null}, count: 6, useLandmarks: true
+};
+
+const fmt = (value, digits = 0) => value === null || value === undefined || Number.isNaN(value) ? '—' : Number(value).toFixed(digits);
+const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+const hourText = hour => `${String(Math.floor(hour)).padStart(2, '0')}:${hour % 1 ? '30' : '00'}`;
+const html = (strings, ...values) => strings.reduce((out, s, n) => out + s + (n < values.length ? String(values[n]).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]) : ''), '');
+const rows = pairs => `<dl>${pairs.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const describeChanges = design => {
+  const parts = [];
+  if (design.lanes.length) parts.push(`${design.lanes.length} lane${design.lanes.length > 1 ? 's' : ''}`);
+  if (design.midblocks.length) parts.push(`${design.midblocks.length} mid-block`);
+  return parts.join(' · ') || 'No lanes or mid-block crossings';
+};
+
+// Reference performance of the baseline design at the current date and hour; scores are relative to it.
+const references = new Map();
+function reference(when = state.when) {
+  const key = `${when.date} ${when.hour}`;
+  if (!references.has(key)) references.set(key, pool.evaluate(baselineDesign(base), when, {}));
+  return references.get(key);
+}
+async function scoreOf(design, when = state.when) {
+  const [result, ref] = await Promise.all([pool.evaluate(design, when, {}), reference(when)]);
+  return {result, score: score(result, ref)};
+}
+
+// ---------- Simulate ----------
+const map = createView2D($('#map'));
+let view3d = null, world = null, sim = null;
+
+function reset() {
+  world = createWorld(base, state.design, state.when);
+  sim = createSim(world, {count: state.count, seed: 1, useLandmarks: state.useLandmarks});
+  state.selected = null;
+  state.measure = {points: [], route: null};
+  map.setWorld(world);
+  view3d?.setWorld(world);
+  updateSun();
+  renderInspect();
+}
+
+function updateSun() {
+  const w = world || createWorld(base, state.design, state.when);
+  const sun = w.sun.elevation > 0 ? `Sun ${fmt(w.sun.elevation)}°` : 'Night';
+  $('#sun-label').textContent = `${sun} · ${new Set(w.works.map(work => work.building)).size} sheds`;
+  $('#hour-label').textContent = hourText(state.when.hour);
+}
+
+function renderMetrics() {
+  const m = sim.metrics();
+  $('#metrics').innerHTML = `<h3>${clock(m.time)}</h3>` + rows([
+    ['Parcels', m.courier.parcels], ['Parcels / robot·h', fmt(m.courier.perHour, 1)], ['Battery / parcel', fmt(m.courier.energyPerParcel)],
+    ['Charges', m.courier.charges]
+  ]) + '<p class="sub">Scouts</p>' + rows([
+    ['Checkpoints / robot·h', fmt(m.scout.perHour, 1)], ['Rounds', m.scout.rounds],
+    ['First round', m.scout.firstTime ? clock(m.scout.firstTime) : '—'], ['Later rounds', m.scout.laterTime ? clock(m.scout.laterTime) : '—']
+  ]) + '<p class="sub">Shared map</p>' + rows([['Known', `${fmt(100 * m.mapped)}%`]]);
+}
+
+function locationRows(p, agent) {
+  const address = streetAddress(base, p), list = [['Lat / Lon', formatLonLat(toLonLat(base, p))], ['Street', address.face], ['', address.along]];
+  if (agent) {
+    const own = relativeTo(agent.memory.landmarks, p);
+    list.push(['Own frame', own ? `${own.text} of ${own.landmark}` : 'No landmark yet']);
+  }
+  return list;
+}
+
+function renderInspect() {
+  const card = $('#inspect');
+  if (state.measuring && state.measure.points.length) {
+    const [a, b] = state.measure.points;
+    let body = '<h3>Measure</h3><p class="sub">A</p>' + rows(locationRows(a));
+    if (b) {
+      const walk = walking(world.grid, world.cells, a, b);
+      state.measure.route = walk?.points || null;
+      body += '<p class="sub">B</p>' + rows(locationRows(b)) + '<p class="sub">Distance A–B</p>' + rows([
+        ['Straight line', `${fmt(euclidean(a, b))} m`], ['Along the grid', `${fmt(manhattan(a, b))} m`], ['Walking', walk ? `${fmt(walk.meters)} m` : 'No route']
+      ]);
+    }
+    card.innerHTML = body;
+    card.hidden = false;
+    return;
+  }
+  const agent = state.selected && sim.agent(state.selected);
+  if (!agent) { card.hidden = true; return; }
+  const stats = agent.memory.stats();
+  card.innerHTML = html`<h3>${agent.id} · ${agent.type === 'courier' ? 'Courier' : 'Scout'}</h3><p>${agent.status}</p>` + rows([
+    ...(agent.type === 'courier' ? [['Battery', `${fmt(100 * agent.battery / AGENT.battery)}%`], ['Delivered', agent.trips.length]] : [['Surveyed', agent.surveyed], ['Rounds', agent.trips.length]]),
+    ['Walked', `${fmt(agent.odometer)} m`], ['Known ground', `${fmt(100 * stats.passableKnown / world.passableCount)}%`], ['Landmarks', stats.landmarks]
+  ]) + '<p class="sub">Location</p>' + rows(locationRows(agent.position, agent));
+  card.hidden = false;
+}
+
+$('#map').addEventListener('click', event => {
+  const p = map.pick(event.clientX, event.clientY);
+  if (state.measuring) {
+    const cell = snap(world.grid, world.cells, p, passable);
+    const point = cell >= 0 ? world.grid.centerOf(cell) : p;
+    state.measure.points = state.measure.points.length >= 2 ? [point] : [...state.measure.points, point];
+    state.measure.route = null;
+  } else {
+    state.selected = map.nearestAgent(sim, p)?.id || null;
+  }
+  renderInspect();
+});
+
+function choose(group, attribute, handler) {
+  for (const button of $$(`${group} button`)) button.addEventListener('click', () => {
+    $$(`${group} button`).forEach(other => other.classList.toggle('on', other === button));
+    handler(button.dataset[attribute]);
+  });
+}
+choose('#speed', 'speed', value => { state.speed = Number(value); });
+choose('#layer', 'layer', value => { state.layer = value; });
+choose('#view', 'view', async value => {
+  state.view = value;
+  $('#map').hidden = value !== '2d';
+  $('#scene').hidden = value !== '3d';
+  if (value === '3d' && !view3d) {
+    const {createView3D} = await import('./view3d.js');
+    view3d = createView3D($('#scene'));
+    view3d.setWorld(world);
+  }
+  view3d?.resize();
+});
+$('#play').addEventListener('click', () => { state.playing = !state.playing; $('#play').textContent = state.playing ? 'Pause' : 'Play'; });
+$('#reset').addEventListener('click', reset);
+$('#count').addEventListener('change', () => { state.count = Math.max(2, Math.min(10, Number($('#count').value) || 6)); $('#count').value = state.count; sim.setCount(state.count); });
+$('#landmarks').addEventListener('change', () => { state.useLandmarks = $('#landmarks').checked; sim.setLandmarks(state.useLandmarks); });
+$('#measure').addEventListener('click', () => {
+  state.measuring = !state.measuring;
+  state.measure = {points: [], route: null};
+  $('#measure').classList.toggle('primary', state.measuring);
+  renderInspect();
+});
+
+// ---------- Date and hour: the real world changes, so every view starts again ----------
+function changeWhen() {
+  state.when = {date: $('#date').value || '2026-06-21', hour: Number($('#hour').value)};
+  reset();
+  if (duel) startDuel(duel.sides.map(side => ({design: side.design, changes: side.changes})));
+}
+$('#date').addEventListener('change', changeWhen);
+$('#hour').addEventListener('input', () => { $('#hour-label').textContent = hourText(Number($('#hour').value)); });
+$('#hour').addEventListener('change', changeWhen);
+
+// ---------- Design: two variations run side by side; choosing one breeds two more ----------
+let duel = null;
+const random = mulberry(Date.now() % 1e9);
+const duelViews = $$('#design figure').map(figure => createView2D(figure.querySelector('canvas')));
+
+function startDuel(sides) {
+  duel = {
+    generation: duel?.generation || 1, history: duel?.history || [], chosen: duel?.chosen ?? null,
+    speed: duel?.speed || 60,
+    sides: sides.map((side, n) => {
+      const w = createWorld(base, side.design, state.when);
+      duelViews[n].setWorld(w);
+      const entry = {...side, world: w, sim: createSim(w, {count: state.count, seed: 1}), score: null};
+      scoreOf(side.design).then(({score: value}) => { entry.score = value; renderDuel(); }).catch(() => {});
+      return entry;
+    })
+  };
+  $$('#design figure').forEach(figure => figure.classList.remove('chosen'));
+  renderDuel();
+}
+function renderDuel() {
+  $('#generation').textContent = `Generation ${duel.generation}`;
+  $$('#design figure').forEach((figure, n) => {
+    const side = duel.sides[n];
+    figure.querySelector('.changes').textContent = side.changes.length ? side.changes.join(' · ') : describeChanges(side.design);
+    figure.querySelector('.score').textContent = side.score === null ? 'Scoring…' : `Score ${fmt(side.score)}`;
+  });
+  $('#lineage').innerHTML = duel.history.map(item => html`<li>${item}</li>`).join('');
+}
+function breed(parent) {
+  return [vary(base, parent, random, state.when), vary(base, parent, random, state.when)];
+}
+$$('#design .choose').forEach((button, n) => button.addEventListener('click', () => {
+  const side = duel.sides[n];
+  duel.history.push(`G${duel.generation} ${n ? 'B' : 'A'}${side.score === null ? '' : ` ${fmt(side.score)}`}`);
+  duel.chosen = side.design;
+  duel.generation++;
+  startDuel(breed(side.design));
+}));
+$('#duel-restart').addEventListener('click', () => startDuel(duel.sides.map(side => ({design: side.design, changes: side.changes}))));
+$('#duel-use').addEventListener('click', () => {
+  if (!duel.chosen) return;
+  state.design = duel.chosen;
+  showTab('simulate');
+  reset();
+});
+choose('#duel-speed', 'speed', value => { duel.speed = Number(value); });
+
+// ---------- Evolve: each epoch varies the best design so far and keeps an improvement ----------
+const chart = $('#chart'), bestView = createView2D($('#best'));
+let evolution = null;
+
+function drawChart() {
+  const ctx = chart.getContext('2d'), ratio = window.devicePixelRatio || 1, rect = chart.getBoundingClientRect();
+  chart.width = rect.width * ratio; chart.height = rect.height * ratio;
+  ctx.fillStyle = INK.paper; ctx.fillRect(0, 0, chart.width, chart.height);
+  if (!evolution) return;
+  const pad = 44 * ratio, w = chart.width - 2 * pad, h = chart.height - 2 * pad, points = evolution.points;
+  const scores = points.map(p => p.score).concat(100), lo = Math.floor(Math.min(...scores) / 10) * 10, hi = Math.ceil(Math.max(...scores, 110) / 10) * 10;
+  const x = epoch => pad + (evolution.epochs > 0 ? epoch / evolution.epochs : 0) * w, y = value => pad + h - (value - lo) / (hi - lo) * h;
+  ctx.strokeStyle = INK.faint; ctx.fillStyle = INK.mid; ctx.lineWidth = ratio; ctx.font = `${11 * ratio}px Helvetica, Arial, sans-serif`;
+  for (let v = lo; v <= hi; v += 10) { ctx.beginPath(); ctx.moveTo(pad, y(v)); ctx.lineTo(pad + w, y(v)); ctx.stroke(); ctx.fillText(String(v), 8 * ratio, y(v) + 4 * ratio); }
+  ctx.fillText('Epoch', pad + w - 30 * ratio, pad + h + 28 * ratio);
+  ctx.fillText('Score', 8 * ratio, pad - 16 * ratio);
+  // Every environment evaluated as a gray dot; the best so far as a black line.
+  ctx.fillStyle = INK.mid;
+  for (const p of points) { ctx.beginPath(); ctx.arc(x(p.epoch), y(p.score), 2.5 * ratio, 0, Math.PI * 2); ctx.fill(); }
+  ctx.strokeStyle = INK.line; ctx.lineWidth = 2 * ratio; ctx.beginPath();
+  evolution.best.forEach((value, epoch) => epoch ? ctx.lineTo(x(epoch), y(value)) : ctx.moveTo(x(epoch), y(value)));
+  ctx.stroke();
+}
+
+async function runEvolution() {
+  const epochs = Math.max(1, Math.min(100, Number($('#epochs').value) || 12)), per = Math.max(2, Math.min(8, Number($('#per-epoch').value) || 4));
+  const when = {...state.when}, rng = mulberry(Date.now() % 1e9);
+  evolution = {running: true, epochs, points: [], best: [100], champion: {design: state.design, score: null}, evaluated: 0, log: []};
+  $('#evolve-run').textContent = 'Stop';
+  const start = await scoreOf(state.design, when);
+  evolution.champion.score = start.score;
+  evolution.best[0] = start.score;
+  evolution.points.push({epoch: 0, score: start.score});
+  evolution.evaluated = 1;
+  showBest();
+  for (let epoch = 1; epoch <= epochs && evolution.running; epoch++) {
+    const children = Array.from({length: per}, () => vary(base, evolution.champion.design, rng, when));
+    const scored = await Promise.all(children.map(child => scoreOf(child.design, when).then(result => ({...child, ...result})).catch(() => null)));
+    if (!evolution.running) break;
+    for (const child of scored.filter(Boolean)) {
+      evolution.points.push({epoch, score: child.score});
+      evolution.evaluated++;
+      if (child.score > evolution.champion.score) {
+        evolution.champion = {design: child.design, score: child.score};
+        evolution.log.unshift(`Epoch ${epoch}: ${child.changes.join(', ')} → ${fmt(child.score)}`);
+      }
+    }
+    evolution.best[epoch] = evolution.champion.score;
+    $('#evolve-status').textContent = `Epoch ${epoch} of ${epochs} · ${evolution.evaluated} environments evaluated`;
+    $('#evolve-log').innerHTML = evolution.log.map(line => html`<li><b>${line}</b></li>`).join('');
+    drawChart();
+    showBest();
+  }
+  evolution.running = false;
+  $('#evolve-run').textContent = 'Run';
+}
+function showBest() {
+  const w = createWorld(base, evolution.champion.design, state.when);
+  bestView.setWorld(w);
+  bestView.draw(null);
+  $('#best-score').textContent = `Score ${fmt(evolution.champion.score)} · ${describeChanges(evolution.champion.design)}`;
+}
+$('#evolve-run').addEventListener('click', () => {
+  if (evolution?.running) { evolution.running = false; pool.clear(); return; }
+  runEvolution().catch(error => { $('#evolve-status').textContent = error.message; $('#evolve-run').textContent = 'Run'; });
+});
+$('#best-use').addEventListener('click', () => { if (!evolution) return; state.design = evolution.champion.design; showTab('simulate'); reset(); });
+$('#best-save').addEventListener('click', () => {
+  if (!evolution) return;
+  const note = prompt('Why is this environment interesting?', '') || '';
+  saveToGallery({name: `Evolved ${new Date().toLocaleDateString()}`, note, design: evolution.champion.design, when: {...state.when}, score: evolution.champion.score});
+});
+
+// ---------- Gallery: curated environments plus any saved in this browser ----------
+const LOCAL = 'morningside-gallery';
+const saved = () => { try { return JSON.parse(localStorage.getItem(LOCAL)) || []; } catch { return []; } };
+function saveToGallery(entry) {
+  try { localStorage.setItem(LOCAL, JSON.stringify([...saved(), entry])); } catch { /* storage unavailable */ }
+  renderGallery();
+}
+let curated = [];
+async function renderGallery() {
+  if (!curated.length) curated = await fetch(new URL('../data/gallery.json', import.meta.url)).then(r => r.ok ? r.json() : []).catch(() => []);
+  const entries = [...curated, ...saved()], grid = $('#gallery-grid');
+  grid.innerHTML = '';
+  for (const entry of entries) {
+    const tile = document.createElement('article');
+    tile.className = 'tile';
+    tile.innerHTML = html`<canvas></canvas><div><h3><span>${entry.name}</span><span>${entry.score ? fmt(entry.score) : ''}</span></h3><p>${entry.when.date} · ${hourText(entry.when.hour)} · ${describeChanges(entry.design)}</p><p>${entry.note || ''}</p></div>`;
+    const open = document.createElement('button');
+    open.textContent = 'Open';
+    open.addEventListener('click', () => {
+      state.design = entry.design;
+      $('#date').value = entry.when.date; $('#hour').value = entry.when.hour;
+      state.when = {...entry.when};
+      showTab('simulate');
+      reset();
+    });
+    tile.querySelector('div').append(open);
+    grid.append(tile);
+    const view = createView2D(tile.querySelector('canvas'));
+    view.setWorld(createWorld(base, entry.design, entry.when));
+    view.draw(null, {small: true});
+  }
+}
+
+// ---------- Tabs and the frame loop ----------
+function showTab(name) {
+  state.tab = name;
+  $$('#tabs button').forEach(button => button.classList.toggle('on', button.dataset.tab === name));
+  $$('.tab').forEach(section => section.classList.toggle('on', section.id === name));
+  if (name === 'design' && !duel) startDuel([{design: state.design, changes: ['Current design']}, vary(base, state.design, random, state.when)]);
+  if (name === 'gallery') renderGallery();
+  requestAnimationFrame(() => {
+    map.resize(); view3d?.resize(); duelViews.forEach(view => view.resize()); bestView.resize();
+    if (name === 'evolve') { drawChart(); if (evolution) bestView.draw(null); }
+  });
+}
+$$('#tabs button').forEach(button => button.addEventListener('click', () => showTab(button.dataset.tab)));
+window.addEventListener('resize', () => { map.resize(); view3d?.resize(); duelViews.forEach(view => view.resize()); bestView.resize(); drawChart(); if (evolution) bestView.draw(null); });
+
+let last = performance.now(), lastPanel = 0;
+function frame(now) {
+  const elapsed = Math.min(100, now - last);
+  last = now;
+  if (state.tab === 'simulate') {
+    if (state.playing) sim.advance(elapsed * state.speed);
+    if (state.view === '3d') view3d?.draw(sim, {selected: state.selected});
+    else map.draw(sim, {selected: state.selected, layer: state.layer, measure: state.measuring ? state.measure : null});
+    if (now - lastPanel > 250) { lastPanel = now; renderMetrics(); if (state.selected) renderInspect(); }
+  } else if (state.tab === 'design' && duel) {
+    duel.sides.forEach((side, n) => {
+      if (side.sim.time < RUN.seconds) side.sim.advance(elapsed * duel.speed);
+      duelViews[n].draw(side.sim, {layer: 'paths'});
+    });
+  }
+  requestAnimationFrame(frame);
+}
+
+reset();
+renderMetrics();
+requestAnimationFrame(frame);
